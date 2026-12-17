@@ -2,61 +2,17 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { isLinkPreviewBot } from "@/lib/linkPreviewBots";
 import {
-  getAdminPassword,
-  getAllAdminPasswords,
-  getAllTasksPasswords,
-} from "@/lib/tasksPassword";
-import {
   resolveSiteUserAccess,
   resolveSiteUserSession,
   SITE_USER_COOKIE,
 } from "@/lib/siteUserEdge";
 
-const ADMIN_COOKIE = "admin_session";
-const ADMIN_SALT = "annsymons-admin";
-const TASKS_COOKIE = "tasks_session";
-const TASKS_SALT = "annsymons-tasks";
-
-async function sha256(text: string): Promise<string> {
-  const data = new TextEncoder().encode(text);
-  const hash = await crypto.subtle.digest("SHA-256", data);
-  return Array.from(new Uint8Array(hash))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-}
-
-async function cookieMatchesAnyPassword(
-  cookie: string | undefined,
-  passwords: string[],
-  salt: string
-): Promise<boolean> {
-  if (!cookie || passwords.length === 0) return false;
-  for (const p of passwords) {
-    if (cookie === (await sha256(p + salt))) return true;
-  }
-  return false;
-}
-
-async function hasSharedAdminSession(request: NextRequest): Promise<boolean> {
-  const cookie = request.cookies.get(ADMIN_COOKIE)?.value;
-  return cookieMatchesAnyPassword(cookie, getAllAdminPasswords(), ADMIN_SALT);
-}
-
-/** Ann’s env owner password only (not Tim’s TASKS_PASSWORD_TIM). */
-async function hasOwnerEnvAdminSession(request: NextRequest): Promise<boolean> {
-  const cookie = request.cookies.get(ADMIN_COOKIE)?.value;
-  const ownerPassword =
-    getAdminPassword() || process.env.TASKS_PASSWORD?.trim() || "";
-  if (!ownerPassword) return false;
-  return cookieMatchesAnyPassword(cookie, [ownerPassword], ADMIN_SALT);
-}
+const MFA_PENDING_COOKIE = "mfa_pending";
 
 async function allowProtectedPath(
   request: NextRequest,
   pathname: string
 ): Promise<"allow" | "login" | "forbidden"> {
-  if (await hasSharedAdminSession(request)) return "allow";
-
   const siteCookie = request.cookies.get(SITE_USER_COOKIE)?.value;
   const site = await resolveSiteUserAccess(siteCookie, pathname);
   if (site === "allow") return "allow";
@@ -133,10 +89,10 @@ export async function middleware(request: NextRequest) {
 
   if (path.startsWith("/tasks")) {
     if (path === "/tasks/login") {
-      return NextResponse.next();
-    }
-    if (await hasSharedAdminSession(request)) {
-      return NextResponse.next();
+      // Legacy password page → email + MFA login.
+      const url = new URL("/admin/login", request.url);
+      url.searchParams.set("next", "/tasks");
+      return NextResponse.redirect(url);
     }
     const site = await resolveSiteUserAccess(
       request.cookies.get(SITE_USER_COOKIE)?.value,
@@ -144,16 +100,7 @@ export async function middleware(request: NextRequest) {
     );
     if (site === "allow") return NextResponse.next();
     if (site === "deny") return forbiddenRedirect(request);
-
-    const passwords = getAllTasksPasswords();
-    if (passwords.length === 0) {
-      return NextResponse.redirect(new URL("/tasks/login", request.url));
-    }
-    const cookie = request.cookies.get(TASKS_COOKIE)?.value;
-    if (!(await cookieMatchesAnyPassword(cookie, passwords, TASKS_SALT))) {
-      return NextResponse.redirect(new URL("/tasks/login", request.url));
-    }
-    return NextResponse.next();
+    return loginRedirect(request, path);
   }
 
   if (path.startsWith("/statephotos") || path.startsWith("/archery")) {
@@ -170,6 +117,17 @@ export async function middleware(request: NextRequest) {
     return loginRedirect(request, path);
   }
 
+  // Security settings: any fully authenticated site user (post-MFA).
+  if (path === "/admin/security" || path.startsWith("/admin/security/")) {
+    const session = await resolveSiteUserSession(
+      request.cookies.get(SITE_USER_COOKIE)?.value
+    );
+    if (session.kind === "owner" || session.kind === "member") {
+      return NextResponse.next();
+    }
+    return loginRedirect(request, path);
+  }
+
   if (!path.startsWith("/admin") || path === "/admin/login") {
     return NextResponse.next();
   }
@@ -180,13 +138,12 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // Manage Users: owner email session, or Ann’s ADMIN_PASSWORD cookie (not Tim).
+  // Manage Users: owner email session only (post-MFA).
   if (path === "/admin/users" || path.startsWith("/admin/users/")) {
     const siteCookie = request.cookies.get(SITE_USER_COOKIE)?.value;
     const session = await resolveSiteUserSession(siteCookie);
     if (session.kind === "owner") return NextResponse.next();
-    if (await hasOwnerEnvAdminSession(request)) return NextResponse.next();
-    if (session.kind === "member" || (await hasSharedAdminSession(request))) {
+    if (session.kind === "member") {
       return forbiddenRedirect(request);
     }
     return loginRedirect(request, path);
@@ -195,6 +152,15 @@ export async function middleware(request: NextRequest) {
   const decision = await allowProtectedPath(request, path);
   if (decision === "allow") return NextResponse.next();
   if (decision === "forbidden") return forbiddenRedirect(request);
+
+  // Pending MFA must not unlock protected pages (cookie alone is not enough).
+  if (request.cookies.get(MFA_PENDING_COOKIE)?.value) {
+    const loginUrl = new URL("/admin/login", request.url);
+    loginUrl.searchParams.set("next", `${path}${request.nextUrl.search}`);
+    loginUrl.searchParams.set("mfa", "1");
+    return NextResponse.redirect(loginUrl);
+  }
+
   return loginRedirect(request, path);
 }
 

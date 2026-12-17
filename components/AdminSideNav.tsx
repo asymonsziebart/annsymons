@@ -15,7 +15,7 @@ function isActivePath(pathname: string | null, href: string): boolean {
 }
 
 type Props = {
-  /** null = full shared-admin access; array = approved account allowlist */
+  /** null = owner (full access); array = approved account allowlist */
   allowedHrefs?: string[] | null;
   showManageUsers?: boolean;
 };

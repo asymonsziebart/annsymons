@@ -1,82 +1,66 @@
 import { NextResponse } from "next/server";
-import { clearAdminSession, setAdminSession } from "@/lib/auth";
-import { setTasksSession } from "@/lib/tasksAuth";
-import { getTimPassword } from "@/lib/tasksPassword";
-import { clearSiteUserSession, loginSiteUser } from "@/lib/siteUserAuth";
-import { firstAllowedPath } from "@/lib/admin/pageAccess";
-import { getOwnerEmail, getOwnerLoginPassword } from "@/lib/ownerAccount";
+import { clearAdminSession } from "@/lib/auth";
+import { clearTasksSession } from "@/lib/tasksAuth";
+import {
+  authenticateSiteUserPassword,
+  clearSiteUserSession,
+} from "@/lib/siteUserAuth";
+import { setMfaPendingSession, clearMfaPendingSession } from "@/lib/mfa/pendingSession";
+import { getOwnerEmail } from "@/lib/ownerAccount";
+import { ensureSiteUsersSchema } from "@/lib/data/ensureSiteUsersSchema";
+
+function safeNext(raw: unknown): string {
+  if (typeof raw === "string" && raw.startsWith("/") && !raw.startsWith("//")) {
+    return raw;
+  }
+  return "/admin";
+}
 
 export async function POST(request: Request) {
   try {
+    await ensureSiteUsersSchema();
     const body = await request.json();
     const username = String(body?.username ?? body?.email ?? "").trim();
     const password = String(body?.password ?? "");
+    const nextPath = safeNext(body?.next);
 
     if (!username || !password) {
       return NextResponse.json(
-        { error: "Username and password are required." },
+        { error: "Email and password are required." },
         { status: 400 }
       );
     }
 
-    // Primary path: email account (including Ann’s owner email)
-    const result = await loginSiteUser(username, password);
-    if (result.ok) {
-      await clearAdminSession();
-      const ownerPassword = getOwnerLoginPassword();
-      if (result.user.role === "owner" && ownerPassword) {
-        await setTasksSession(ownerPassword);
-      }
-      return NextResponse.json({
-        ok: true,
-        kind: result.user.role === "owner" ? "owner" : "site-user",
-        next:
-          result.user.role === "owner"
-            ? "/admin"
-            : firstAllowedPath(result.user.allowedPages),
-      });
+    // Clear any prior sessions before MFA — never issue full access on password alone.
+    await clearAdminSession();
+    await clearTasksSession();
+    await clearSiteUserSession();
+    await clearMfaPendingSession();
+
+    const result = await authenticateSiteUserPassword(username, password);
+    if (!result.ok) {
+      return NextResponse.json(
+        {
+          error: result.error || "Invalid email or password.",
+          hint:
+            username.toLowerCase() === getOwnerEmail()
+              ? "Use your owner email and ADMIN_PASSWORD (or TASKS_PASSWORD if that is what you use)."
+              : undefined,
+        },
+        { status: 401 }
+      );
     }
 
-    // Owner email + env password: always let Ann in even if DB setup failed.
-    const ownerPassword = getOwnerLoginPassword();
-    if (
-      ownerPassword &&
-      password === ownerPassword &&
-      username.toLowerCase() === getOwnerEmail()
-    ) {
-      await clearSiteUserSession();
-      await setAdminSession(ownerPassword);
-      await setTasksSession(ownerPassword);
-      return NextResponse.json({
-        ok: true,
-        kind: "owner-env",
-        next: "/admin",
-      });
-    }
+    const purpose = result.mfaEnabled ? "verify" : "enroll";
+    await setMfaPendingSession(result.user.id, purpose, nextPath);
 
-    // Optional Tim bridge: username "tim" + TASKS_PASSWORD_TIM (full admin, not owner)
-    const timPassword = getTimPassword();
-    if (
-      timPassword &&
-      password === timPassword &&
-      ["tim", "timothy", "timothy.symons"].includes(username.toLowerCase())
-    ) {
-      await clearSiteUserSession();
-      await setAdminSession(timPassword);
-      await setTasksSession(timPassword);
-      return NextResponse.json({ ok: true, kind: "shared-admin", next: "/admin" });
-    }
-
-    return NextResponse.json(
-      {
-        error: result.error || "Invalid username or password.",
-        hint:
-          username.toLowerCase() === getOwnerEmail()
-            ? "Use a.krause10597@gmail.com and your ADMIN_PASSWORD (or TASKS_PASSWORD if that is what you use)."
-            : undefined,
-      },
-      { status: 401 }
-    );
+    return NextResponse.json({
+      ok: true,
+      mfaRequired: true,
+      mfaSetup: !result.mfaEnabled,
+      kind: result.user.role === "owner" ? "owner" : "site-user",
+      next: nextPath,
+    });
   } catch {
     return NextResponse.json(
       { error: "Something went wrong" },

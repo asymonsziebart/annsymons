@@ -2,10 +2,11 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { GRANTABLE_ADMIN_PAGES } from "@/lib/admin/pageAccess";
-import type { SiteUserRow, SiteUserStatus } from "@/lib/data/siteUsers";
+import type { SiteUserStatus } from "@/lib/data/siteUsers";
+import type { SiteUserListMfa } from "@/lib/data/siteUserMfa";
 
 type Props = {
-  initialUsers: SiteUserRow[];
+  initialUsers: SiteUserListMfa[];
   dbReady: boolean;
   migrationHint: string;
 };
@@ -27,23 +28,25 @@ export default function ManageUsersClient({
   const [pending, startTransition] = useTransition();
   const [drafts, setDrafts] = useState<
     Record<number, { status: SiteUserStatus; allowedPages: string[]; adminNote: string }>
-  >(() => Object.fromEntries(
-    initialUsers.map((u) => [
-      u.id,
-      {
-        status: u.status,
-        allowedPages: u.allowedPages,
-        adminNote: u.adminNote ?? "",
-      },
-    ])
-  ));
+  >(() =>
+    Object.fromEntries(
+      initialUsers.map((u) => [
+        u.id,
+        {
+          status: u.status,
+          allowedPages: u.allowedPages,
+          adminNote: u.adminNote ?? "",
+        },
+      ])
+    )
+  );
 
   const pendingCount = useMemo(
     () => users.filter((u) => u.status === "pending").length,
     [users]
   );
 
-  function syncDraft(user: SiteUserRow) {
+  function syncDraft(user: SiteUserListMfa) {
     setDrafts((prev) => ({
       ...prev,
       [user.id]: {
@@ -87,9 +90,26 @@ export default function ManageUsersClient({
           setError(data.error || "Could not save user");
           return;
         }
-        const user = data.user as SiteUserRow;
-        setUsers((prev) => prev.map((u) => (u.id === user.id ? user : u)));
-        syncDraft(user);
+        const user = data.user as SiteUserListMfa;
+        setUsers((prev) =>
+          prev.map((u) =>
+            u.id === user.id
+              ? {
+                  ...u,
+                  ...user,
+                  mfaEnabled: u.mfaEnabled,
+                  backupCodesRemaining: u.backupCodesRemaining,
+                  mfaEnrolledAt: u.mfaEnrolledAt,
+                }
+              : u
+          )
+        );
+        syncDraft({
+          ...user,
+          mfaEnabled: false,
+          backupCodesRemaining: 0,
+          mfaEnrolledAt: null,
+        });
       } catch {
         setError("Could not save user");
       }
@@ -119,6 +139,45 @@ export default function ManageUsersClient({
         });
       } catch {
         setError("Could not delete user");
+      }
+    });
+  }
+
+  function resetMfa(userId: number, name: string) {
+    if (
+      !window.confirm(
+        `Reset authenticator for ${name}? They will enroll again on next sign-in.`
+      )
+    ) {
+      return;
+    }
+    setError("");
+    startTransition(async () => {
+      try {
+        const res = await fetch("/api/admin/users/mfa", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: userId }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setError(data.error || "Could not reset MFA");
+          return;
+        }
+        setUsers((prev) =>
+          prev.map((u) =>
+            u.id === userId
+              ? {
+                  ...u,
+                  mfaEnabled: false,
+                  backupCodesRemaining: 0,
+                  mfaEnrolledAt: null,
+                }
+              : u
+          )
+        );
+      } catch {
+        setError("Could not reset MFA");
       }
     });
   }
@@ -187,6 +246,17 @@ export default function ManageUsersClient({
                     Requested {user.createdAt.slice(0, 10)}
                     {user.decidedAt ? ` · Updated ${user.decidedAt.slice(0, 10)}` : ""}
                   </p>
+                  <p className="mt-2 text-sm">
+                    {user.mfaEnabled ? (
+                      <span className="text-[var(--color-teal)]">
+                        MFA on · {user.backupCodesRemaining} backup codes left
+                      </span>
+                    ) : (
+                      <span className="text-[var(--color-mustard)]">
+                        MFA not enrolled yet
+                      </span>
+                    )}
+                  </p>
                 </div>
                 {isOwnerRow ? (
                   <p className="mt-3 text-sm text-[var(--color-accent)] sm:mt-0">
@@ -216,6 +286,17 @@ export default function ManageUsersClient({
                     </select>
                   </label>
                 )}
+              </div>
+
+              <div className="mt-4">
+                <button
+                  type="button"
+                  className="neo-btn !min-h-10 !px-4 !py-2 disabled:opacity-50"
+                  disabled={pending || !user.mfaEnabled}
+                  onClick={() => resetMfa(user.id, user.name)}
+                >
+                  Reset MFA
+                </button>
               </div>
 
               {isOwnerRow ? null : (

@@ -31,6 +31,36 @@ export async function ensureSiteUsersSchema(): Promise<boolean> {
       ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'member'
     `;
 
+    // Required TOTP MFA columns (idempotent).
+    await sql`
+      ALTER TABLE site_users
+      ADD COLUMN IF NOT EXISTS mfa_enabled BOOLEAN NOT NULL DEFAULT false
+    `;
+    await sql`
+      ALTER TABLE site_users
+      ADD COLUMN IF NOT EXISTS mfa_secret_enc TEXT
+    `;
+    await sql`
+      ALTER TABLE site_users
+      ADD COLUMN IF NOT EXISTS mfa_backup_hashes TEXT NOT NULL DEFAULT '[]'
+    `;
+    await sql`
+      ALTER TABLE site_users
+      ADD COLUMN IF NOT EXISTS mfa_enrolled_at TIMESTAMPTZ
+    `;
+    await sql`
+      ALTER TABLE site_users
+      ADD COLUMN IF NOT EXISTS mfa_last_step BIGINT
+    `;
+    await sql`
+      ALTER TABLE site_users
+      ADD COLUMN IF NOT EXISTS mfa_failed_attempts INT NOT NULL DEFAULT 0
+    `;
+    await sql`
+      ALTER TABLE site_users
+      ADD COLUMN IF NOT EXISTS mfa_locked_until TIMESTAMPTZ
+    `;
+
     await sql`
       CREATE UNIQUE INDEX IF NOT EXISTS site_users_email_lower_uidx
       ON site_users (lower(email))
