@@ -2,10 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSql } from "@/lib/db";
 import { isOwner } from "@/lib/auth";
-import {
-  listSiteUsers,
-  SITE_USERS_MIGRATION_HINT,
-} from "@/lib/data/siteUsers";
+import { SITE_USERS_MIGRATION_HINT } from "@/lib/data/siteUsers";
+import { listSiteUsersWithMfa } from "@/lib/data/siteUserMfa";
 import ManageUsersClient from "./ManageUsersClient";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +19,7 @@ export default async function ManageUsersPage() {
   }
 
   const dbReady = getSql() !== null;
-  const users = await listSiteUsers();
+  const users = await listSiteUsersWithMfa();
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-8 sm:py-12">
@@ -42,7 +40,7 @@ export default async function ManageUsersPage() {
             /request-access
           </Link>
           . Approve them here and pick exactly which private pages they can open.
-          Only your super admin login can open this page.
+          You can also reset someone’s authenticator if they lose their phone.
         </p>
       </header>
 

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { canUseAdminApi, isSharedAdmin } from "@/lib/auth";
+import { canUseAdminApi } from "@/lib/auth";
 import {
   ADMIN_UPLOAD_FOLDERS,
   storeAdminImageFile,
@@ -36,9 +36,7 @@ export async function POST(request: Request) {
 
     const uploadFolder = folder as AdminUploadFolder;
     const pageHref = FOLDER_PAGE[uploadFolder];
-    const ok =
-      (await isSharedAdmin()) ||
-      (pageHref ? await canUseAdminApi(pageHref) : false);
+    const ok = pageHref ? await canUseAdminApi(pageHref) : false;
     if (!ok) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     const publicPath = await storeAdminImageFile(file, uploadFolder);

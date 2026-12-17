@@ -48,7 +48,7 @@ export async function resolveSiteUserSession(
   try {
     const sql = neon(url);
     const rows = await sql`
-      SELECT id, password_hash, status, role, allowed_pages
+      SELECT id, password_hash, status, role, allowed_pages, mfa_enabled
       FROM site_users
       WHERE id = ${parsed.id}
       LIMIT 1
@@ -56,6 +56,8 @@ export async function resolveSiteUserSession(
     const row = (rows as Record<string, unknown>[])[0];
     if (!row) return { kind: "deny" };
     if (String(row.status ?? "") !== "approved") return { kind: "deny" };
+    // Full session cookies are only valid after MFA enrollment.
+    if (!Boolean(row.mfa_enabled)) return { kind: "deny" };
 
     const expected = await sha256Hex(
       `${Number(row.id)}:${String(row.password_hash ?? "")}:${SALT}`

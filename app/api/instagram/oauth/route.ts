@@ -1,6 +1,6 @@
 import { randomBytes } from "crypto";
 import { NextResponse } from "next/server";
-import { isSharedAdmin } from "@/lib/auth";
+import { canUseAdminApi } from "@/lib/auth";
 import { buildAuthorizeUrl } from "@/lib/instagram/client";
 import { getSiteOrigin, isInstagramConfigured } from "@/lib/instagram/config";
 
@@ -13,7 +13,7 @@ export async function GET(request: Request) {
   const requestOrigin = new URL(request.url).origin;
   const siteOrigin = getSiteOrigin();
 
-  const ok = await isSharedAdmin();
+  const ok = await canUseAdminApi("/admin/instagram");
   if (!ok) {
     return NextResponse.redirect(
       new URL("/admin/login?next=/admin/instagram", requestOrigin)

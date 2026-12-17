@@ -6,7 +6,6 @@ import { countPendingSiteUsers } from "@/lib/data/siteUsers";
 import {
   getVisibleAdminHrefs,
   isOwner,
-  isSharedAdmin,
 } from "@/lib/auth";
 import AdminLogoutButton from "./AdminLogoutButton";
 import AdminSeedButton from "./AdminSeedButton";
@@ -24,7 +23,6 @@ export default async function AdminDashboardPage({
 }) {
   const sp = await searchParams;
   const owner = await isOwner();
-  const sharedAdmin = await isSharedAdmin();
   const allowedHrefs = await getVisibleAdminHrefs();
   const can = (href: string) =>
     allowedHrefs == null ? true : allowedHrefs.includes(href);
@@ -96,7 +94,10 @@ export default async function AdminDashboardPage({
               Requests
             </Link>
           ) : null}
-          {sharedAdmin || owner ? <AdminSeedButton /> : null}
+          {owner ? <AdminSeedButton /> : null}
+          <Link href="/admin/security" className="neo-btn !min-h-10 !px-4 !py-2">
+            Security
+          </Link>
           <AdminLogoutButton />
           <Link href="/" className="neo-link text-sm">
             View site →

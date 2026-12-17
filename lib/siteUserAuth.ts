@@ -5,6 +5,7 @@ import {
   type SiteUserAuthRow,
   type SiteUserRow,
 } from "@/lib/data/siteUsers";
+import { getSiteUserMfaById } from "@/lib/data/siteUserMfa";
 import {
   encodeSiteUserCookie,
   sessionTokenForUser,
@@ -46,21 +47,30 @@ export async function getSiteUserSession(): Promise<SiteUserRow | null> {
   if (user.status !== "approved") return null;
   if (sessionTokenForUser(user) !== parsed.token) return null;
   if (user.role !== "owner" && user.allowedPages.length === 0) return null;
-  const { passwordHash: _pw, ...safe } = user;
+  // Full session is only issued after MFA; still refuse if MFA was reset while cookie lives.
+  const mfa = await getSiteUserMfaById(user.id);
+  if (!mfa?.mfaEnabled) return null;
+  const { passwordHash: _, ...safe } = user;
+  void _;
   return safe;
 }
 
+export type PasswordLoginResult =
+  | {
+      ok: true;
+      user: SiteUserAuthRow;
+      mfaEnabled: boolean;
+    }
+  | { ok: false; error: string };
+
 /**
- * Email + password login for site accounts.
- * Owner email also accepts ADMIN_PASSWORD (or TASKS_PASSWORD) and refreshes the stored hash.
+ * Email + password check for site accounts. Does NOT set a session cookie.
+ * Caller must complete MFA enrollment or verification before setSiteUserSession.
  */
-export async function loginSiteUser(
+export async function authenticateSiteUserPassword(
   email: string,
   password: string
-): Promise<
-  | { ok: true; user: SiteUserRow }
-  | { ok: false; error: string; fallbackOwnerEnv?: boolean }
-> {
+): Promise<PasswordLoginResult> {
   const normalized = email.trim().toLowerCase();
   const isOwnerEmail = normalized === getOwnerEmail();
   const ownerPassword = getOwnerLoginPassword();
@@ -71,8 +81,8 @@ export async function loginSiteUser(
     if (!getSql()) {
       return {
         ok: false,
-        error: "Database is not configured (DATABASE_URL). Ask for help setting Neon.",
-        fallbackOwnerEnv: ownerPasswordMatches,
+        error:
+          "Database is not configured (DATABASE_URL). Ask for help setting Neon.",
       };
     }
     if (!ownerPassword) {
@@ -82,7 +92,7 @@ export async function loginSiteUser(
       };
     }
 
-    const ensured = await ensureOwnerAccount();
+    await ensureOwnerAccount();
     if (ownerPasswordMatches) {
       await syncOwnerPasswordFromAdminEnv();
     }
@@ -94,28 +104,47 @@ export async function loginSiteUser(
       result = await authenticateSiteUser(email, password);
     }
 
-    if (result.ok) {
-      await setSiteUserSession(result.user);
-      const { passwordHash: _pw, ...safe } = result.user;
-      return { ok: true, user: safe };
-    }
-
-    if (ownerPasswordMatches) {
+    if (!result.ok) {
       return {
         ok: false,
-        error: ensured
-          ? "Owner account could not be signed in from the database."
-          : "Could not set up the owner account in the database. Check Neon.",
-        fallbackOwnerEnv: true,
+        error: ownerPasswordMatches
+          ? "Owner account could not be signed in from the database. Check Neon."
+          : result.error,
       };
     }
 
-    return result;
+    const mfa = await getSiteUserMfaById(result.user.id);
+    return {
+      ok: true,
+      user: result.user,
+      mfaEnabled: Boolean(mfa?.mfaEnabled),
+    };
   }
 
   const result = await authenticateSiteUser(email, password);
   if (!result.ok) return result;
-  await setSiteUserSession(result.user);
-  const { passwordHash: _pw, ...safe } = result.user;
-  return { ok: true, user: safe };
+  const mfa = await getSiteUserMfaById(result.user.id);
+  return {
+    ok: true,
+    user: result.user,
+    mfaEnabled: Boolean(mfa?.mfaEnabled),
+  };
+}
+
+/**
+ * @deprecated Prefer authenticateSiteUserPassword + MFA APIs.
+ * Kept for callers that previously expected an immediate session — now refused.
+ */
+export async function loginSiteUser(
+  email: string,
+  password: string
+): Promise<
+  | { ok: true; user: SiteUserRow; mfaEnabled: boolean }
+  | { ok: false; error: string }
+> {
+  const result = await authenticateSiteUserPassword(email, password);
+  if (!result.ok) return result;
+  const { passwordHash: _, ...safe } = result.user;
+  void _;
+  return { ok: true, user: safe, mfaEnabled: result.mfaEnabled };
 }
