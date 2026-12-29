@@ -4,16 +4,17 @@ import { clearTasksSession } from "@/lib/tasksAuth";
 import {
   authenticateSiteUserPassword,
   clearSiteUserSession,
+  setSiteUserSession,
 } from "@/lib/siteUserAuth";
 import { setMfaPendingSession, clearMfaPendingSession } from "@/lib/mfa/pendingSession";
 import { getOwnerEmail } from "@/lib/ownerAccount";
 import { ensureSiteUsersSchema } from "@/lib/data/ensureSiteUsersSchema";
 
-function safeNext(raw: unknown): string {
+function safeNext(raw: unknown, fallback = "/admin"): string {
   if (typeof raw === "string" && raw.startsWith("/") && !raw.startsWith("//")) {
     return raw;
   }
-  return "/admin";
+  return fallback;
 }
 
 export async function POST(request: Request) {
@@ -22,7 +23,6 @@ export async function POST(request: Request) {
     const body = await request.json();
     const username = String(body?.username ?? body?.email ?? "").trim();
     const password = String(body?.password ?? "");
-    const nextPath = safeNext(body?.next);
 
     if (!username || !password) {
       return NextResponse.json(
@@ -31,7 +31,8 @@ export async function POST(request: Request) {
       );
     }
 
-    // Clear any prior sessions before MFA — never issue full access on password alone.
+    // Clear any prior sessions before MFA — never issue full access on password alone
+    // (except games-role accounts, which are intentionally password-only).
     await clearAdminSession();
     await clearTasksSession();
     await clearSiteUserSession();
@@ -51,6 +52,23 @@ export async function POST(request: Request) {
       );
     }
 
+    // Family games accounts: password only, land on /games.
+    if (result.user.role === "games") {
+      await setSiteUserSession(result.user);
+      const nextPath = safeNext(body?.next, "/games");
+      const gamesNext =
+        nextPath === "/games" || nextPath.startsWith("/games/")
+          ? nextPath
+          : "/games";
+      return NextResponse.json({
+        ok: true,
+        mfaRequired: false,
+        kind: "games",
+        next: gamesNext,
+      });
+    }
+
+    const nextPath = safeNext(body?.next, "/admin");
     const purpose = result.mfaEnabled ? "verify" : "enroll";
     await setMfaPendingSession(result.user.id, purpose, nextPath);
 

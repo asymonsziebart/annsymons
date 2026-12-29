@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Time Travel — Windows 98 PC (1999)</title>
+  <link rel="stylesheet" href="vendor/js-dos/js-dos.css">
+  <link rel="stylesheet" href="styles.css?v=20261229games">
+</head>
+<body>
+  <!-- CRT Boot Screen -->
+  <div id="boot-screen" class="boot-screen">
+    <div class="boot-crt-line"></div>
+    <div class="boot-content">
+      <div class="boot-bios" id="boot-bios">
+        <div>SYMONS BIOS v4.51PG — Energy Star Ally</div>
+        <div>Pentium(R) II Processor 400MHz &nbsp; 64MB SDRAM OK</div>
+        <div>Primary Master: QUANTUM FIREBALL 6.4GB</div>
+        <div>Secondary Master: MITSUMI 32X CD-ROM (D:)</div>
+        <div class="boot-blink">Starting Windows 98...</div>
+      </div>
+      <div class="boot-win98" id="boot-win98" style="display:none;">
+        <div class="win98-logo-flag">
+          <div class="flag-pane p-red"></div>
+          <div class="flag-pane p-green"></div>
+          <div class="flag-pane p-blue"></div>
+          <div class="flag-pane p-yellow"></div>
+        </div>
+        <div class="boot-title">Microsoft<span>&reg;</span> <b>Windows</b><span class="boot-98">98</span></div>
+        <div class="boot-subtitle">Time Travel Edition &bull; December 28, 1999</div>
+        <div class="boot-progress-track">
+          <div class="boot-progress-bar"></div>
+        </div>
+      </div>
+      <div class="boot-actions">
+        <button id="boot-sound-btn" class="win-btn">Power On With Chime</button>
+        <button id="boot-skip-btn" class="win-btn">Skip Boot</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Windows 98 Desktop -->
+  <div id="desktop" class="desktop" tabindex="0">
+    <div id="desktop-icons" class="desktop-icons"></div>
+    <div id="window-layer" class="window-layer"></div>
+
+    <!-- Desktop Right-Click Context Menu -->
+    <div id="context-menu" class="context-menu win-outset" style="display:none;">
+      <div class="ctx-item" data-action="arrange">Arrange Icons</div>
+      <div class="ctx-item" data-action="refresh">Refresh</div>
+      <div class="ctx-sep"></div>
+      <div class="ctx-item" data-action="new-note">New Text Document</div>
+      <div class="ctx-item" data-action="open-cd">Open D:\ (CD-ROM Drive)</div>
+      <div class="ctx-item" data-action="open-dos">Open MS-DOS Prompt</div>
+      <div class="ctx-sep"></div>
+      <div class="ctx-item" data-action="wallpaper">Cycle Wallpaper</div>
+      <div class="ctx-item" data-action="about">About Time Travel 98...</div>
+    </div>
+
+    <!-- Start Menu -->
+    <div id="start-menu" class="start-menu win-outset" style="display:none;">
+      <div class="start-sidebar"><span><b>Windows</b>98</span></div>
+      <div class="start-items">
+        <div class="start-item" data-app="explorer" data-arg="C:\"><span class="si-ico">💻</span>My Computer</div>
+        <div class="start-item" data-app="explorer" data-arg="D:\"><span class="si-ico">💿</span>D:\ CD-ROM Drive (Upload Games)</div>
+        <div class="start-item" data-app="dos"><span class="si-ico">⬛</span>MS-DOS Prompt (Real x86 PC)</div>
+        <div class="start-sep"></div>
+        <div class="start-item" data-app="paint"><span class="si-ico">🎨</span>Paint</div>
+        <div class="start-item" data-app="notepad"><span class="si-ico">📝</span>Notepad</div>
+        <div class="start-item" data-app="calculator"><span class="si-ico">🧮</span>Calculator</div>
+        <div class="start-sep"></div>
+        <div class="start-item" data-app="solitaire"><span class="si-ico">🃏</span>Solitaire</div>
+        <div class="start-item" data-app="minesweeper"><span class="si-ico">💣</span>Minesweeper</div>
+        <div class="start-item" data-app="sims"><span class="si-ico">🏠</span>The Sims (1999)</div>
+        <div class="start-item" data-app="barbie" title="Opens in a new tab"><span class="si-ico">👗</span>Detective Barbie (1998) — new tab</div>
+        <div class="start-item" data-app="billnye" title="Opens in a new tab"><span class="si-ico">🔬</span>Bill Nye: Stop the Rock! — new tab</div>
+        <div class="start-item" data-app="nfs2" title="Opens in a new tab"><span class="si-ico">🏎️</span>Need for Speed II — new tab</div>
+        <div class="start-item" data-app="spooky" title="Opens in a new tab"><span class="si-ico">👻</span>Spooky Mansion — new tab</div>
+        <div class="start-item" data-app="barbie-tribute"><span class="si-ico">👚</span>Barbie Fashion Studio (Tribute)</div>
+        <div class="start-sep"></div>
+        <div class="start-item" data-app="explorer" data-arg="C:\My Documents"><span class="si-ico">📁</span>My Documents</div>
+        <div class="start-item" data-app="explorer" data-arg="RECYCLE"><span class="si-ico">🗑️</span>Recycle Bin</div>
+        <div class="start-sep"></div>
+        <div class="start-item" data-action="back-hub"><span class="si-ico">🔌</span>Shut Down</div>
+      </div>
+    </div>
+
+    <!-- Taskbar -->
+    <div id="taskbar" class="taskbar win-outset">
+      <button id="start-btn" class="start-btn win-btn" type="button">
+        <span class="start-flag">🪟</span><b>Start</b>
+      </button>
+      <div class="taskbar-divider"></div>
+      <div id="taskbar-windows" class="taskbar-windows"></div>
+      <div class="taskbar-tray win-inset">
+        <button id="tray-sound" class="tray-btn" title="Toggle 90s Sound Effects" type="button">🔊</button>
+        <span id="tray-clock" class="tray-clock" title="Tuesday, December 28, 1999">12:00 PM</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="vendor/js-dos/js-dos.js"></script>
+  <script src="js/sound.js?v=20261228b"></script>
+  <script src="js/fs.js?v=20261228b"></script>
+  <script src="js/wm.js?v=20261228b"></script>
+  <script src="js/apps/cdrom.js?v=20261229idb"></script>
+  <script src="js/apps/explorer.js?v=20261228b"></script>
+  <script src="js/apps/notepad.js?v=20261228b"></script>
+  <script src="js/apps/paint.js?v=20261228b"></script>
+  <script src="js/apps/solitaire.js?v=20261228b"></script>
+  <script src="js/apps/minesweeper.js?v=20261228b"></script>
+  <script src="js/apps/sims.js?v=20261228b"></script>
+  <script src="js/apps/barbie.js?v=20261228b"></script>
+  <script src="js/apps/calculator.js?v=20261228b"></script>
+  <script src="js/desktop.js?v=20261229games"></script>
+</body>
+</html>

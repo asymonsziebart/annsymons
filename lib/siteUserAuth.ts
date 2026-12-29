@@ -46,10 +46,18 @@ export async function getSiteUserSession(): Promise<SiteUserRow | null> {
   if (!user) return null;
   if (user.status !== "approved") return null;
   if (sessionTokenForUser(user) !== parsed.token) return null;
-  if (user.role !== "owner" && user.allowedPages.length === 0) return null;
-  // Full session is only issued after MFA; still refuse if MFA was reset while cookie lives.
-  const mfa = await getSiteUserMfaById(user.id);
-  if (!mfa?.mfaEnabled) return null;
+  if (
+    user.role !== "owner" &&
+    user.role !== "games" &&
+    user.allowedPages.length === 0
+  ) {
+    return null;
+  }
+  // Games accounts are password-only (no MFA). Everyone else requires enrolled MFA.
+  if (user.role !== "games") {
+    const mfa = await getSiteUserMfaById(user.id);
+    if (!mfa?.mfaEnabled) return null;
+  }
   const { passwordHash: _, ...safe } = user;
   void _;
   return safe;

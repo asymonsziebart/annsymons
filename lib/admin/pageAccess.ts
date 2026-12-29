@@ -5,7 +5,9 @@ export const GRANTABLE_ADMIN_PAGES: AdminNavPage[] = ADMIN_NAV_PAGES.filter(
   (page) =>
     page.href !== "/admin/users" &&
     page.href !== "/admin/posts/new" &&
-    page.href !== "/admin/recipes/new"
+    page.href !== "/admin/recipes/new" &&
+    // /games is available to every signed-in admin/games account; not a grant checkbox.
+    page.href !== "/games"
 );
 
 /** Always allow these for any approved user who has at least one grant (login plumbing). */

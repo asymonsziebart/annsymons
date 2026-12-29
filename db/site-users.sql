@@ -7,7 +7,7 @@ CREATE TABLE IF NOT EXISTS site_users (
   email TEXT NOT NULL,
   password_hash TEXT NOT NULL,
   role TEXT NOT NULL DEFAULT 'member'
-    CHECK (role IN ('owner', 'member')),
+    CHECK (role IN ('owner', 'member', 'games')),
   status TEXT NOT NULL DEFAULT 'pending'
     CHECK (status IN ('pending', 'approved', 'rejected', 'disabled')),
   allowed_pages TEXT NOT NULL DEFAULT '[]',
@@ -51,9 +51,15 @@ BEGIN
   ) THEN
     ALTER TABLE site_users
       ADD CONSTRAINT site_users_role_check
-      CHECK (role IN ('owner', 'member'));
+      CHECK (role IN ('owner', 'member', 'games'));
   END IF;
 END $$;
+
+-- Upgrade installs that already have the older role check.
+ALTER TABLE site_users DROP CONSTRAINT IF EXISTS site_users_role_check;
+ALTER TABLE site_users
+  ADD CONSTRAINT site_users_role_check
+  CHECK (role IN ('owner', 'member', 'games'));
 
 CREATE UNIQUE INDEX IF NOT EXISTS site_users_email_lower_uidx
   ON site_users (lower(email));

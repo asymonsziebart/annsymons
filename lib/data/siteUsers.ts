@@ -11,7 +11,7 @@ export const SITE_USER_STATUSES = [
   "disabled",
 ] as const;
 
-export const SITE_USER_ROLES = ["owner", "member"] as const;
+export const SITE_USER_ROLES = ["owner", "member", "games"] as const;
 
 export type SiteUserStatus = (typeof SITE_USER_STATUSES)[number];
 export type SiteUserRole = (typeof SITE_USER_ROLES)[number];
@@ -52,7 +52,9 @@ function normalizeStatus(value: unknown): SiteUserStatus {
 
 function normalizeRole(value: unknown): SiteUserRole {
   const s = typeof value === "string" ? value.trim().toLowerCase() : "";
-  return s === "owner" ? "owner" : "member";
+  if (s === "owner") return "owner";
+  if (s === "games") return "games";
+  return "member";
 }
 
 function normalizeEmail(value: unknown): string | null {
@@ -114,7 +116,11 @@ export async function listSiteUsers(): Promise<SiteUserRow[]> {
              updated_at::text AS updated_at
       FROM site_users
       ORDER BY
-        CASE role WHEN 'owner' THEN 0 ELSE 1 END,
+        CASE role
+          WHEN 'owner' THEN 0
+          WHEN 'games' THEN 2
+          ELSE 1
+        END,
         CASE status
           WHEN 'pending' THEN 0
           WHEN 'approved' THEN 1
@@ -265,7 +271,11 @@ export async function authenticateSiteUser(
   if (user.status === "disabled") {
     return { ok: false, error: "This account has been disabled." };
   }
-  if (user.role !== "owner" && user.allowedPages.length === 0) {
+  if (
+    user.role !== "owner" &&
+    user.role !== "games" &&
+    user.allowedPages.length === 0
+  ) {
     return {
       ok: false,
       error: "Your account is approved but has no page access yet.",
@@ -291,10 +301,13 @@ export async function updateSiteUser(
   }
 
   const status = input.status ? normalizeStatus(input.status) : current.status;
+  // Games accounts are locked to /games; ignore page grants.
   const allowedPages =
-    input.allowedPages !== undefined
-      ? normalizeAllowedPages(input.allowedPages)
-      : current.allowedPages;
+    current.role === "games"
+      ? []
+      : input.allowedPages !== undefined
+        ? normalizeAllowedPages(input.allowedPages)
+        : current.allowedPages;
   const adminNote =
     input.adminNote !== undefined
       ? typeof input.adminNote === "string"
@@ -314,7 +327,7 @@ export async function updateSiteUser(
           admin_note = ${adminNote},
           decided_at = NOW(),
           updated_at = NOW()
-        WHERE id = ${id} AND role = 'member'
+        WHERE id = ${id} AND role IN ('member', 'games')
         RETURNING id, name, email, role, status, allowed_pages, admin_note,
                   created_at::text AS created_at,
                   decided_at::text AS decided_at,
@@ -327,7 +340,7 @@ export async function updateSiteUser(
           allowed_pages = ${allowedPagesJson},
           admin_note = ${adminNote},
           updated_at = NOW()
-        WHERE id = ${id} AND role = 'member'
+        WHERE id = ${id} AND role IN ('member', 'games')
         RETURNING id, name, email, role, status, allowed_pages, admin_note,
                   created_at::text AS created_at,
                   decided_at::text AS decided_at,
@@ -335,6 +348,91 @@ export async function updateSiteUser(
       `;
   const row = (rows as Record<string, unknown>[])[0];
   return row ? mapRow(row) : null;
+}
+
+export type CreateGamesSiteUserInput = {
+  name: string;
+  email: string;
+  password: string;
+  adminNote?: string | null;
+};
+
+/** Owner-created family games account (password-only, /games only). */
+export async function createGamesSiteUser(
+  input: CreateGamesSiteUserInput
+): Promise<{ ok: true; user: SiteUserRow } | { ok: false; error: string }> {
+  const name = normalizeName(input.name);
+  const email = normalizeEmail(input.email);
+  const password = typeof input.password === "string" ? input.password : "";
+  if (!name) return { ok: false, error: "Name is required." };
+  if (!email) return { ok: false, error: "A valid email is required." };
+  if (email === getOwnerEmail()) {
+    return {
+      ok: false,
+      error: "That email is reserved for the site owner.",
+    };
+  }
+  if (password.length < 8) {
+    return { ok: false, error: "Password must be at least 8 characters." };
+  }
+  if (password.length > 200) {
+    return { ok: false, error: "Password is too long." };
+  }
+
+  const existing = await getSiteUserByEmail(email);
+  if (existing) {
+    return {
+      ok: false,
+      error: "An account with that email already exists (or is pending).",
+    };
+  }
+
+  try {
+    const schemaOk = await ensureSiteUsersSchema();
+    if (!schemaOk) {
+      return { ok: false, error: SITE_USERS_MIGRATION_HINT };
+    }
+    const sql = getSqlOrThrow();
+    const passwordHash = hashPassword(password);
+    const note =
+      typeof input.adminNote === "string"
+        ? input.adminNote.trim().slice(0, 500) || null
+        : null;
+    const rows = await sql`
+      INSERT INTO site_users (
+        name, email, password_hash, role, status, allowed_pages, admin_note, decided_at
+      )
+      VALUES (
+        ${name}, ${email}, ${passwordHash}, 'games', 'approved', '[]', ${note}, NOW()
+      )
+      RETURNING id, name, email, role, status, allowed_pages, admin_note,
+                created_at::text AS created_at,
+                decided_at::text AS decided_at,
+                updated_at::text AS updated_at
+    `;
+    const row = (rows as Record<string, unknown>[])[0];
+    if (!row) return { ok: false, error: "Could not create games account." };
+    return { ok: true, user: mapRow(row) };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "";
+    if (message.includes("site_users") || message.includes("does not exist")) {
+      return { ok: false, error: SITE_USERS_MIGRATION_HINT };
+    }
+    if (message.toLowerCase().includes("unique")) {
+      return {
+        ok: false,
+        error: "An account with that email already exists (or is pending).",
+      };
+    }
+    if (message.toLowerCase().includes("site_users_role_check")) {
+      return {
+        ok: false,
+        error:
+          "Database role check needs updating for games accounts. Refresh and try again.",
+      };
+    }
+    return { ok: false, error: "Could not create games account." };
+  }
 }
 
 export async function deleteSiteUser(id: number): Promise<boolean> {
@@ -345,7 +443,9 @@ export async function deleteSiteUser(id: number): Promise<boolean> {
   }
   const sql = getSqlOrThrow();
   const rows = await sql`
-    DELETE FROM site_users WHERE id = ${id} AND role = 'member' RETURNING id
+    DELETE FROM site_users
+    WHERE id = ${id} AND role IN ('member', 'games')
+    RETURNING id
   `;
   return (rows as unknown[]).length > 0;
 }

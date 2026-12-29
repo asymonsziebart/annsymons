@@ -30,7 +30,8 @@ export async function isSharedAdmin(): Promise<boolean> {
 export async function isAdmin(): Promise<boolean> {
   if (await isOwner()) return true;
   const user = await getSiteUserSession();
-  return user != null;
+  // Games-only accounts are signed in but must never see admin chrome.
+  return user != null && user.role === "member";
 }
 
 /**
@@ -42,14 +43,25 @@ export async function isOwner(): Promise<boolean> {
   return user?.role === "owner";
 }
 
+/** Time Travel / family games desktop. */
+export async function canAccessGames(): Promise<boolean> {
+  const user = await getSiteUserSession();
+  if (!user) return false;
+  return (
+    user.role === "owner" || user.role === "member" || user.role === "games"
+  );
+}
+
 export type AccessContext =
   | { kind: "owner"; user: SiteUserRow }
   | { kind: "site-user"; user: SiteUserRow }
+  | { kind: "games"; user: SiteUserRow }
   | { kind: "none" };
 
 export async function getAccessContext(): Promise<AccessContext> {
   const user = await getSiteUserSession();
   if (user?.role === "owner") return { kind: "owner", user };
+  if (user?.role === "games") return { kind: "games", user };
   if (user) return { kind: "site-user", user };
   return { kind: "none" };
 }
@@ -57,7 +69,11 @@ export async function getAccessContext(): Promise<AccessContext> {
 export async function canAccessPath(pathname: string): Promise<boolean> {
   const ctx = await getAccessContext();
   if (ctx.kind === "owner") return true;
+  if (ctx.kind === "games") {
+    return pathname === "/games" || pathname.startsWith("/games/");
+  }
   if (ctx.kind === "site-user") {
+    if (pathname === "/games" || pathname.startsWith("/games/")) return true;
     return pathIsAllowed(pathname, ctx.user.allowedPages);
   }
   return false;
@@ -73,7 +89,7 @@ export async function getVisibleAdminHrefs(): Promise<string[] | null> {
 export async function canUseAdminApi(pageHref: string): Promise<boolean> {
   if (await isOwner()) return true;
   const user = await getSiteUserSession();
-  if (!user) return false;
+  if (!user || user.role === "games") return false;
   return user.allowedPages.includes(pageHref);
 }
 
