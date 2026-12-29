@@ -24,6 +24,15 @@ import {
   signGamesJwt,
   verifyGamesJwt,
 } from "../lib/gamesJwt";
+import {
+  assertGamesAssetsOnDisk,
+  contentTypeMatches,
+  expectedContentType,
+  gamesEmulatorAssets,
+  loadGamesIndexHtml,
+  parseGamesIndexAssets,
+  resolveGamesAssetUrl,
+} from "../lib/gamesPageAssets";
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -191,6 +200,67 @@ test("redirect URL format matches the family games contract", () => {
     assert.ok(built.includes("token=tok"));
     assert.ok(built.includes(`return=${encodeURIComponent(ret)}`));
   }
+});
+
+test("games index assets are absolute under /games and resolve from /games without slash", () => {
+  const html = loadGamesIndexHtml();
+  const assets = parseGamesIndexAssets(html);
+  assert.ok(assets.length >= 10, "expected CSS + JS assets");
+  assertGamesAssetsOnDisk(assets);
+  assertGamesAssetsOnDisk(gamesEmulatorAssets());
+
+  for (const asset of assets) {
+    assert.ok(
+      asset.urlPath.startsWith("/games/"),
+      `not under /games/: ${asset.urlPath}`
+    );
+    // From document URL /games (no slash), absolute paths stay under /games/
+    const fromNoSlash = resolveGamesAssetUrl(
+      "https://www.annsymons.com/games",
+      asset.urlPath
+    );
+    assert.equal(fromNoSlash, asset.urlPath);
+    // Relative styles.css would wrongly resolve to /styles.css — prove we don't ship that.
+    const broken = resolveGamesAssetUrl(
+      "https://www.annsymons.com/games",
+      "styles.css"
+    );
+    assert.equal(broken, "/styles.css");
+  }
+
+  assert.equal(expectedContentType("/games/styles.css"), "text/css");
+  assert.equal(
+    expectedContentType("/games/js/desktop.js"),
+    "application/javascript"
+  );
+  assert.ok(contentTypeMatches("text/css; charset=utf-8", "text/css"));
+  assert.ok(
+    contentTypeMatches(
+      "application/javascript; charset=utf-8",
+      "application/javascript"
+    )
+  );
+  assert.ok(
+    contentTypeMatches("text/javascript; charset=utf-8", "application/javascript")
+  );
+});
+
+test("games user is allowed on every static asset path from the index", () => {
+  const assets = [
+    ...parseGamesIndexAssets(loadGamesIndexHtml()),
+    ...gamesEmulatorAssets(),
+  ];
+  for (const asset of assets) {
+    assert.equal(
+      accessDecisionForSession({ kind: "games" }, asset.urlPath),
+      "allow",
+      asset.urlPath
+    );
+  }
+  assert.equal(
+    accessDecisionForSession({ kind: "none" }, "/games/styles.css"),
+    "none"
+  );
 });
 
 console.log(`\n${passed} tests passed`);
