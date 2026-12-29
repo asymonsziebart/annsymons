@@ -1,7 +1,8 @@
 // D:\\ CD-ROM Drive & Real x86 DOS PC Game Runner (js-dos)
 // CD uploads are stored in IndexedDB on this site (no home-server /api/time-travel/cds).
 window.TT99CDROM = (function () {
-  const PATH_PREFIX = "vendor/js-dos/emulators/";
+  // Absolute prefix — document URL may be /games without a trailing slash.
+  const PATH_PREFIX = "/games/vendor/js-dos/emulators/";
   const IDB_NAME = "tt99-cdrom";
   const IDB_STORE = "cds";
   const IDB_VER = 1;

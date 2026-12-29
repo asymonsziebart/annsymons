@@ -100,6 +100,9 @@ export async function middleware(request: NextRequest) {
     const decision = await allowProtectedPath(request, path);
     if (decision === "login") return loginRedirect(request, path);
     if (decision === "forbidden") return forbiddenRedirect(request);
+    // Serve the desktop at both /games and /games/. Do NOT 308 to a trailing
+    // slash — Next strips trailingSlash by default and that loops with a
+    // /games → /games/ redirect. Assets must use absolute /games/… hrefs.
     if (path === "/games" || path === "/games/") {
       return rewriteTo(request, GAMES_INDEX);
     }

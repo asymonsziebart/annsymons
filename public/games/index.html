@@ -4,8 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Time Travel — Windows 98 PC (1999)</title>
-  <link rel="stylesheet" href="vendor/js-dos/js-dos.css">
-  <link rel="stylesheet" href="styles.css?v=20261229games">
+  <!-- Absolute /games/… paths: /games (no trailing slash) must not resolve assets to site root. -->
+  <link rel="stylesheet" href="/games/vendor/js-dos/js-dos.css">
+  <link rel="stylesheet" href="/games/styles.css?v=20261229games2">
 </head>
 <body>
   <!-- CRT Boot Screen -->
@@ -99,20 +100,20 @@
     </div>
   </div>
 
-  <!-- Scripts -->
-  <script src="vendor/js-dos/js-dos.js"></script>
-  <script src="js/sound.js?v=20261228b"></script>
-  <script src="js/fs.js?v=20261228b"></script>
-  <script src="js/wm.js?v=20261228b"></script>
-  <script src="js/apps/cdrom.js?v=20261229idb"></script>
-  <script src="js/apps/explorer.js?v=20261228b"></script>
-  <script src="js/apps/notepad.js?v=20261228b"></script>
-  <script src="js/apps/paint.js?v=20261228b"></script>
-  <script src="js/apps/solitaire.js?v=20261228b"></script>
-  <script src="js/apps/minesweeper.js?v=20261228b"></script>
-  <script src="js/apps/sims.js?v=20261228b"></script>
-  <script src="js/apps/barbie.js?v=20261228b"></script>
-  <script src="js/apps/calculator.js?v=20261228b"></script>
-  <script src="js/desktop.js?v=20261229games"></script>
+  <!-- Scripts (absolute under /games so Safari at /games loads them) -->
+  <script src="/games/vendor/js-dos/js-dos.js"></script>
+  <script src="/games/js/sound.js?v=20261228b"></script>
+  <script src="/games/js/fs.js?v=20261228b"></script>
+  <script src="/games/js/wm.js?v=20261228b"></script>
+  <script src="/games/js/apps/cdrom.js?v=20261229idb2"></script>
+  <script src="/games/js/apps/explorer.js?v=20261228b"></script>
+  <script src="/games/js/apps/notepad.js?v=20261228b"></script>
+  <script src="/games/js/apps/paint.js?v=20261228b"></script>
+  <script src="/games/js/apps/solitaire.js?v=20261228b"></script>
+  <script src="/games/js/apps/minesweeper.js?v=20261228b"></script>
+  <script src="/games/js/apps/sims.js?v=20261228b"></script>
+  <script src="/games/js/apps/barbie.js?v=20261228b"></script>
+  <script src="/games/js/apps/calculator.js?v=20261228b"></script>
+  <script src="/games/js/desktop.js?v=20261229games2"></script>
 </body>
 </html>
