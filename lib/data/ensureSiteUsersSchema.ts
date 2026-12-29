@@ -71,6 +71,14 @@ export async function ensureSiteUsersSchema(): Promise<boolean> {
       ON site_users (status, created_at DESC)
     `;
 
+    // Allow family "games" role (password-only Time Travel accounts).
+    await sql`ALTER TABLE site_users DROP CONSTRAINT IF EXISTS site_users_role_check`;
+    await sql`
+      ALTER TABLE site_users
+      ADD CONSTRAINT site_users_role_check
+      CHECK (role IN ('owner', 'member', 'games'))
+    `;
+
     return true;
   } catch {
     return false;

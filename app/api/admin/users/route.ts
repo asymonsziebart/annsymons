@@ -1,13 +1,16 @@
 import { NextResponse } from "next/server";
 import { isOwner } from "@/lib/auth";
 import {
+  createGamesSiteUser,
   deleteSiteUser,
+  getSiteUserById,
   listSiteUsers,
   SITE_USER_STATUSES,
   updateSiteUser,
   type SiteUserStatus,
 } from "@/lib/data/siteUsers";
 import { normalizeAllowedPages } from "@/lib/admin/pageAccess";
+import { ensureSiteUsersSchema } from "@/lib/data/ensureSiteUsersSchema";
 
 export async function GET() {
   if (!(await isOwner())) {
@@ -15,6 +18,42 @@ export async function GET() {
   }
   const users = await listSiteUsers();
   return NextResponse.json({ users });
+}
+
+export async function POST(request: Request) {
+  if (!(await isOwner())) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+  try {
+    await ensureSiteUsersSchema();
+    const body = await request.json();
+    if (String(body?.role ?? "").trim().toLowerCase() !== "games") {
+      return NextResponse.json(
+        { error: "Only games accounts can be created here." },
+        { status: 400 }
+      );
+    }
+    const result = await createGamesSiteUser({
+      name: String(body?.name ?? ""),
+      email: String(body?.email ?? ""),
+      password: String(body?.password ?? ""),
+      adminNote: body?.adminNote != null ? String(body.adminNote) : null,
+    });
+    if (!result.ok) {
+      return NextResponse.json({ error: result.error }, { status: 400 });
+    }
+    return NextResponse.json({
+      user: {
+        ...result.user,
+        mfaEnabled: false,
+        backupCodesRemaining: 0,
+        mfaEnrolledAt: null,
+      },
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Create failed";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
 }
 
 export async function PATCH(request: Request) {
@@ -26,6 +65,11 @@ export async function PATCH(request: Request) {
     const id = Number(body?.id);
     if (!Number.isFinite(id) || id < 1) {
       return NextResponse.json({ error: "Invalid user id" }, { status: 400 });
+    }
+
+    const current = await getSiteUserById(id);
+    if (!current) {
+      return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
     const statusRaw =
@@ -48,7 +92,12 @@ export async function PATCH(request: Request) {
           : String(body.adminNote)
         : undefined;
 
-    if (status === "approved" && allowedPages !== undefined && allowedPages.length === 0) {
+    if (
+      current.role !== "games" &&
+      status === "approved" &&
+      allowedPages !== undefined &&
+      allowedPages.length === 0
+    ) {
       return NextResponse.json(
         { error: "Approved users need at least one page." },
         { status: 400 }

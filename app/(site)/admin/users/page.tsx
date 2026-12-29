@@ -40,7 +40,8 @@ export default async function ManageUsersPage() {
             /request-access
           </Link>
           . Approve them here and pick exactly which private pages they can open.
-          You can also reset someone’s authenticator if they lose their phone.
+          You can also create password-only <strong>games</strong> accounts for
+          Time Travel, and reset someone’s authenticator if they lose their phone.
         </p>
       </header>
 

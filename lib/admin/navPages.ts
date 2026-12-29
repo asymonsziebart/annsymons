@@ -14,6 +14,12 @@ export const ADMIN_NAV_PAGES: AdminNavPage[] = [
     keywords: ["dashboard", "home"],
   },
   {
+    href: "/games",
+    label: "Games",
+    description: "Time Travel Windows 98 desktop",
+    keywords: ["time travel", "family", "pc"],
+  },
+  {
     href: "/blog",
     label: "Blog",
     description: "Private blog posts",

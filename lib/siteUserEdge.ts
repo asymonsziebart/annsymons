@@ -31,8 +31,39 @@ function parseAllowedPages(value: unknown): string[] {
 export type SiteUserEdgeAccess =
   | { kind: "owner" }
   | { kind: "member"; pages: string[] }
+  | { kind: "games" }
   | { kind: "deny" }
   | { kind: "none" };
+
+export function isGamesOnlyPath(pathname: string): boolean {
+  return pathname === "/games" || pathname.startsWith("/games/");
+}
+
+/**
+ * Pure access decision once the session kind is known (used by middleware + tests).
+ * - games: only /games*
+ * - member: granted pages + /games*
+ * - owner: everything
+ */
+export function accessDecisionForSession(
+  session: SiteUserEdgeAccess,
+  pathname: string
+): "allow" | "deny" | "none" {
+  if (session.kind === "none") return "none";
+  if (session.kind === "deny") return "none";
+  if (session.kind === "owner") return "allow";
+  if (session.kind === "games") {
+    return isGamesOnlyPath(pathname) ? "allow" : "deny";
+  }
+  if (isGamesOnlyPath(pathname)) return "allow";
+  return pathIsAllowed(pathname, session.pages) ? "allow" : "deny";
+}
+
+/** Login URL shape for unauthenticated visitors hitting a protected path. */
+export function gamesLoginRedirectPath(pathname: string): string {
+  const next = pathname.startsWith("/") ? pathname : "/games";
+  return `/admin/login?next=${encodeURIComponent(next)}`;
+}
 
 export async function resolveSiteUserSession(
   cookieHeaderValue: string | undefined
@@ -56,16 +87,21 @@ export async function resolveSiteUserSession(
     const row = (rows as Record<string, unknown>[])[0];
     if (!row) return { kind: "deny" };
     if (String(row.status ?? "") !== "approved") return { kind: "deny" };
-    // Full session cookies are only valid after MFA enrollment.
-    if (!Boolean(row.mfa_enabled)) return { kind: "deny" };
+
+    const role = String(row.role ?? "");
+    // Games accounts skip MFA; everyone else needs enrollment.
+    if (role !== "games" && !Boolean(row.mfa_enabled)) return { kind: "deny" };
 
     const expected = await sha256Hex(
       `${Number(row.id)}:${String(row.password_hash ?? "")}:${SALT}`
     );
     if (parsed.token !== expected) return { kind: "deny" };
 
-    if (String(row.role ?? "") === "owner") {
+    if (role === "owner") {
       return { kind: "owner" };
+    }
+    if (role === "games") {
+      return { kind: "games" };
     }
 
     const pages = parseAllowedPages(row.allowed_pages);
@@ -81,12 +117,7 @@ export async function resolveSiteUserAccess(
   pathname: string
 ): Promise<"allow" | "deny" | "none"> {
   const session = await resolveSiteUserSession(cookieHeaderValue);
-  if (session.kind === "none") return "none";
-  // Invalid, expired, or unapproved sessions should re-login — not /admin?denied=1,
-  // which would loop forever for stale cookies.
-  if (session.kind === "deny") return "none";
-  if (session.kind === "owner") return "allow";
-  return pathIsAllowed(pathname, session.pages) ? "allow" : "deny";
+  return accessDecisionForSession(session, pathname);
 }
 
 export { SITE_USER_COOKIE };

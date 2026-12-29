@@ -99,6 +99,16 @@ export default function AdminLoginForm({
       if (typeof data.next === "string" && data.next.startsWith("/")) {
         setDest(data.next);
       }
+      // Games-role accounts skip MFA entirely.
+      if (data.mfaRequired === false) {
+        const go =
+          typeof data.next === "string" && data.next.startsWith("/")
+            ? data.next
+            : "/games";
+        router.push(go);
+        router.refresh();
+        return;
+      }
       if (data.mfaSetup) {
         await loadSetup();
       } else {

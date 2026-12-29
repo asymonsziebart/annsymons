@@ -5,18 +5,21 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { isPokemonCardsPath } from "@/lib/isPokemonCardsPath";
 
-const navLinks = [
+const baseNavLinks = [
   { href: "/recipes", label: "Recipes" },
   { href: "/air-draw", label: "Air Draw" },
   { href: "/holo-ttt", label: "Holo TTT" },
   { href: "/interests", label: "Interests" },
 ] as const;
 
-export default function Header() {
+export default function Header({ showGames = false }: { showGames?: boolean }) {
   const pathname = usePathname();
   const isTasksApp =
     pathname === "/tasks" || (pathname != null && pathname.startsWith("/tasks/"));
   const isPokemonCards = isPokemonCardsPath(pathname);
+  const navLinks: { href: string; label: string }[] = showGames
+    ? [...baseNavLinks, { href: "/games", label: "Games" }]
+    : [...baseNavLinks];
   const [menuOpen, setMenuOpen] = useState(false);
   const headerRef = useRef<HTMLElement>(null);
 

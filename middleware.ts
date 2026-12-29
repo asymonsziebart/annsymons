@@ -37,7 +37,14 @@ function loginRedirect(request: NextRequest, pathname: string) {
   return response;
 }
 
-function forbiddenRedirect(request: NextRequest) {
+async function forbiddenRedirect(request: NextRequest) {
+  const session = await resolveSiteUserSession(
+    request.cookies.get(SITE_USER_COOKIE)?.value
+  );
+  // Games-only accounts never land on /admin — send them home to Time Travel.
+  if (session.kind === "games") {
+    return NextResponse.redirect(new URL("/games", request.url));
+  }
   return NextResponse.redirect(new URL("/admin?denied=1", request.url));
 }
 
@@ -51,6 +58,7 @@ function isMinecraftAnglesHost(host: string | null): boolean {
 }
 
 const MINECRAFT_ANGLES_INDEX = "/minecraftangles/index.html";
+const GAMES_INDEX = "/games/index.html";
 
 function rewriteTo(request: NextRequest, pathname: string): NextResponse {
   const url = request.nextUrl.clone();
@@ -87,6 +95,17 @@ export async function middleware(request: NextRequest) {
     return rewriteTo(request, MINECRAFT_ANGLES_INDEX);
   }
 
+  if (path.startsWith("/games")) {
+    // /games/play/* is a Next.js route (JWT redirect); still auth-gated.
+    const decision = await allowProtectedPath(request, path);
+    if (decision === "login") return loginRedirect(request, path);
+    if (decision === "forbidden") return forbiddenRedirect(request);
+    if (path === "/games" || path === "/games/") {
+      return rewriteTo(request, GAMES_INDEX);
+    }
+    return NextResponse.next();
+  }
+
   if (path.startsWith("/tasks")) {
     if (path === "/tasks/login") {
       // Legacy password page → email + MFA login.
@@ -118,6 +137,7 @@ export async function middleware(request: NextRequest) {
   }
 
   // Security settings: any fully authenticated site user (post-MFA).
+  // Games-only accounts are password-only and must not open MFA settings.
   if (path === "/admin/security" || path.startsWith("/admin/security/")) {
     const session = await resolveSiteUserSession(
       request.cookies.get(SITE_USER_COOKIE)?.value
@@ -125,6 +145,7 @@ export async function middleware(request: NextRequest) {
     if (session.kind === "owner" || session.kind === "member") {
       return NextResponse.next();
     }
+    if (session.kind === "games") return forbiddenRedirect(request);
     return loginRedirect(request, path);
   }
 
@@ -143,7 +164,7 @@ export async function middleware(request: NextRequest) {
     const siteCookie = request.cookies.get(SITE_USER_COOKIE)?.value;
     const session = await resolveSiteUserSession(siteCookie);
     if (session.kind === "owner") return NextResponse.next();
-    if (session.kind === "member") {
+    if (session.kind === "member" || session.kind === "games") {
       return forbiddenRedirect(request);
     }
     return loginRedirect(request, path);
@@ -170,6 +191,8 @@ export const config = {
     "/admin/:path*",
     "/tasks",
     "/tasks/:path*",
+    "/games",
+    "/games/:path*",
     "/statephotos",
     "/statephotos/:path*",
     "/archery",

@@ -3,7 +3,12 @@ import SiteFooter from "@/components/SiteFooter";
 import PaintSplashes from "@/components/PaintSplashes";
 import MobileAdminSettings from "@/components/MobileAdminSettings";
 import AdminSideNav from "@/components/AdminSideNav";
-import { getVisibleAdminHrefs, isAdmin, isOwner } from "@/lib/auth";
+import {
+  canAccessGames,
+  getVisibleAdminHrefs,
+  isAdmin,
+  isOwner,
+} from "@/lib/auth";
 
 export default async function SiteChromeLayout({
   children,
@@ -13,11 +18,12 @@ export default async function SiteChromeLayout({
   const admin = await isAdmin();
   const owner = admin ? await isOwner() : false;
   const allowedHrefs = admin ? await getVisibleAdminHrefs() : [];
+  const showGames = await canAccessGames();
 
   return (
     <>
       <PaintSplashes />
-      <Header />
+      <Header showGames={showGames} />
       <div className="relative z-10 flex min-h-0 min-w-0 flex-1 overflow-hidden">
         {admin ? (
           <AdminSideNav
